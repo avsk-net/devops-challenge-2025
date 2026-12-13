@@ -1,2 +1,2 @@
-bucket = "devops-challenge-2025-tfstate-REPLACE_ACCOUNT_ID"
-key    = "devops-challenge-2025/production/terraform.tfstate"
+bucket = "weather-api-platform-tfstate-REPLACE_ACCOUNT_ID"
+key    = "weather-api-platform/production/terraform.tfstate"

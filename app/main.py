@@ -2,7 +2,7 @@
 version and the current temperature in Dhaka (weatherapi.com).
 
 Endpoints
-  GET /api/hello   the response described in the challenge brief
+  GET /api/hello   the response described in the project spec
   GET /api/health  reports the service and the weather upstream (for people and monitors)
   GET /healthz     liveness and readiness for Kubernetes (no upstream call)
   GET /metrics     Prometheus metrics

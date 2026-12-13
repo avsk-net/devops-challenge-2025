@@ -17,7 +17,7 @@ release published (v1.4.0)
   -> build-push
        build (not pushed) with API_VERSION=1.4.0
        run the container, GET /api/hello, assert version == 1.4.0      <- release check
-       push ghcr.io/avsk-net/devops-challenge-2025:1.4.0 (+ sha tag), SBOM and provenance
+       push ghcr.io/avsk-net/weather-api-platform:1.4.0 (+ sha tag), SBOM and provenance
        cosign sign <image>@<digest>
   -> deploy-production           environment "production" (required reviewer), only if AWS_DEPLOY_ENABLED == true
        cosign verify <image>@<digest>
@@ -43,4 +43,4 @@ The AWS path has not run against a real account. The deploy job runs only when t
 
 ## Commit and PR hygiene
 
-Commits use the repository's noreply author identity. No AI or tool attribution trailers are added to commits or PRs.
+Commits use the repository's noreply author identity.

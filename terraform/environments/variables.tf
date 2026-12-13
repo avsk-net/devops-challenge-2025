@@ -5,7 +5,7 @@ variable "region" {
 
 variable "project" {
   type    = string
-  default = "devops-challenge-2025"
+  default = "weather-api-platform"
 }
 
 variable "environment" {

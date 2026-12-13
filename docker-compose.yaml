@@ -5,7 +5,7 @@ services:
       context: .
       args:
         API_VERSION: ${API_VERSION:-dev}
-    image: devops-challenge-2025:local
+    image: weather-api-platform:local
     env_file:
       - path: .env
         required: false

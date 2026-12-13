@@ -7,11 +7,11 @@ variable "region" {
 variable "project" {
   type        = string
   description = "Short name used in resource names."
-  default     = "devops-challenge-2025"
+  default     = "weather-api-platform"
 }
 
 variable "github_repository" {
   type        = string
   description = "owner/name of the GitHub repository allowed to deploy."
-  default     = "avsk-net/devops-challenge-2025"
+  default     = "avsk-net/weather-api-platform"
 }
