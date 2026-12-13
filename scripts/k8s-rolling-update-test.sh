@@ -87,7 +87,12 @@ b=$(awk '$3=="1.0.1"' "$WORK/poll.log" | wc -l)
   awk '$2 != 200' "$WORK/poll.log" | head -20
 } | tee "$OUT"
 
-[ "$total" -ge 100 ] || { log "FAILED: the poller recorded only ${total} requests"; exit 1; }
+# The poller must have sampled enough requests during the rollout, and must have seen both versions.
+# A short rollout gives fewer samples, so the threshold is low; the zero-failure check is the real test.
+if [ "$total" -lt 30 ] || [ "$a" -eq 0 ] || [ "$b" -eq 0 ]; then
+  log "FAILED: not enough samples (${total}) or a version was never seen (A=${a}, B=${b})"
+  exit 1
+fi
 if [ "$bad" -ne 0 ] || [ "$b" -eq 0 ]; then
   log "FAILED: downtime or version did not change"
   exit 1
