@@ -19,12 +19,12 @@ e-commerce application. It covers the two parts of the challenge brief:
 | Container image (non-root, read-only, pinned base, Debian security updates) | built and run locally; Trivy clean for CRITICAL/HIGH with fixes | [make check output](docs/evidence/make-check.txt) |
 | Lint (ruff, hadolint, shellcheck, actionlint, tflint) | clean | [make check output](docs/evidence/make-check.txt) |
 | Kubernetes manifests (`k8s/`) | 8 resources valid for Kubernetes 1.32 (kubeconform); Trivy clean with two documented exceptions | [make check output](docs/evidence/make-check.txt) |
-| Zero-downtime rolling update | script written and reviewed; **a local run is blocked by a host limit (see Known limitations)**; runs in CI as the `kind-rolling-update` job | [`scripts/k8s-rolling-update-test.sh`](scripts/k8s-rolling-update-test.sh) |
+| Zero-downtime rolling update | **passed on GitHub-hosted kind**: 63 requests during a rollout from 1.0.0 to 1.0.1, 0 non-200 responses (CI job `kind-rolling-update`). A local run is blocked by a host limit (see Known limitations) | [evidence](docs/evidence/k8s-rolling-update.txt), [`scripts/k8s-rolling-update-test.sh`](scripts/k8s-rolling-update-test.sh) |
 | Terraform (`terraform/`): bootstrap, network, EKS, staging and production roots | fmt and validate clean; tflint clean; Trivy clean with two documented exceptions; **not applied** | [make check output](docs/evidence/make-check.txt) |
 | Observability (Prometheus alerts, metrics, JSON logs) | 5 alert rules, promtool unit tests pass | [`observability/prometheus`](observability/prometheus) |
-| CI on pull requests and `main` | workflows written and linted; **first run is on the initial push** | [`docs/ci-cd.md`](docs/ci-cd.md) |
-| Release pipeline (tag check, version check, GHCR push, SBOM, Cosign) | written and linted; **not run yet** (no release published) | [`release.yml`](.github/workflows/release.yml) |
-| Deploy to EKS by digest with rollback | written; **not run** (needs AWS account) | [`docs/ci-cd.md`](docs/ci-cd.md) |
+| CI on pull requests and `main` | **green** on `main` and on PRs #9 and #10 (six required checks, branch protection on) | [`docs/ci-cd.md`](docs/ci-cd.md) |
+| Release pipeline (tag check, version check, GHCR push, SBOM, Cosign) | **ran for `v1.0.0`**: checks, build, version check, push, Cosign signing all passed. The image pulls anonymously and reports `1.0.0` | [`release.yml`](.github/workflows/release.yml) |
+| Deploy to EKS by digest with rollback | written; **skipped by design** (`AWS_DEPLOY_ENABLED` is `false`); needs an AWS account | [`docs/ci-cd.md`](docs/ci-cd.md) |
 | Part B architecture diagram and design | done | [`docs/part-b`](docs/part-b/README.md) |
 
 ## Part A: layout
@@ -105,7 +105,7 @@ Diagram: [`docs/part-b/architecture.png`](docs/part-b/architecture.png) (source:
 
 - **Not run against AWS.** The state bucket, EKS cluster, deploy role, GHCR visibility for the release package and the
   AWS deploy job are all unexercised. The deploy job stays off until `AWS_DEPLOY_ENABLED` is set to `true`.
-- **Local kind run blocked by the host.** On the machine used to build this, kube-proxy fails with `too many open files`
+- **Local kind run blocked by the host (CI passes).** On the machine used to build this, kube-proxy fails with `too many open files`
   because the host's inotify limits are low (`fs.inotify.max_user_instances=128`). The CI runner has higher limits, so the
   `kind-rolling-update` job is the intended proof. Its evidence file is written by the job.
 - **Public EKS endpoint.** GitHub-hosted runners have no fixed IP, so the endpoint cannot be limited to a CIDR list.
