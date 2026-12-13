@@ -7,7 +7,7 @@
 set -euo pipefail
 
 CLUSTER=dc-rolling
-IMAGE=ghcr.io/avsk-net/devops-challenge-2025
+IMAGE=ghcr.io/avsk-net/weather-api-platform
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 OUT="${ROOT}/docs/evidence/k8s-rolling-update.txt"

@@ -4,5 +4,5 @@ kind: Kustomization
 resources:
   - ../../base
 images:
-  - name: ghcr.io/avsk-net/devops-challenge-2025
+  - name: ghcr.io/avsk-net/weather-api-platform
     newTag: 0.0.0 # release workflow replaces this line

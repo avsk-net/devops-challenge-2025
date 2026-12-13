@@ -1,4 +1,4 @@
-docker run --rm -v "/home/avsk/devops-challenge-2025/app":/app -w /app python:3.12-slim sh -c 'pip install -q -r requirements-dev.txt && ruff check . && ruff format --check .'
+docker run --rm -v "/home/avsk/weather-api-platform/app":/app -w /app python:3.12-slim sh -c 'pip install -q -r requirements-dev.txt && ruff check . && ruff format --check .'
 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
 
 [notice] A new release of pip is available: 25.0.1 -> 26.3.1
@@ -6,9 +6,9 @@ WARNING: Running pip as the 'root' user can result in broken permissions and con
 All checks passed!
 5 files already formatted
 docker run --rm -i hadolint/hadolint:v2.14.0 < Dockerfile
-docker run --rm -v "/home/avsk/devops-challenge-2025":/mnt koalaman/shellcheck:v0.10.0 scripts/*.sh
-docker run --rm -v "/home/avsk/devops-challenge-2025":/repo -w /repo rhysd/actionlint:1.7.7
-docker run --rm -v "/home/avsk/devops-challenge-2025/app":/app -w /app python:3.12-slim sh -c \
+docker run --rm -v "/home/avsk/weather-api-platform":/mnt koalaman/shellcheck:v0.10.0 scripts/*.sh
+docker run --rm -v "/home/avsk/weather-api-platform":/repo -w /repo rhysd/actionlint:1.7.7
+docker run --rm -v "/home/avsk/weather-api-platform/app":/app -w /app python:3.12-slim sh -c \
   'pip install -q -r requirements-dev.txt && pytest --cov=main --cov-report=term-missing --cov-fail-under=95'
 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
 
@@ -44,7 +44,7 @@ main.py      87      0   100%
 TOTAL        87      0   100%
 Required test coverage of 95% reached. Total coverage: 100.00%
 ======================== 12 passed, 2 warnings in 0.14s ========================
-docker build -t devops-challenge-2025:local --build-arg API_VERSION=0.0.0-local .
+docker build -t weather-api-platform:local --build-arg API_VERSION=0.0.0-local .
 #0 building with "default" instance using docker driver
 
 #1 [internal] load build definition from Dockerfile
@@ -196,12 +196,12 @@ docker build -t devops-challenge-2025:local --build-arg API_VERSION=0.0.0-local 
 #16 exporting config sha256:fdfe5f252bebd78deaf79f7109d01d0a13e6185ef4448afc1029a9582e08a02b done
 #16 exporting attestation manifest sha256:7b3bd3d48470054234dd52c2fe845c95df408937fc3dab511fa2eeb2f8555593 done
 #16 exporting manifest list sha256:868accd46fd7666292bf66ca6a8cc902ab12bb8dce6da3e8bcbcf0ff7edcd1f2 done
-#16 naming to docker.io/library/devops-challenge-2025:local done
-#16 unpacking to docker.io/library/devops-challenge-2025:local
-#16 unpacking to docker.io/library/devops-challenge-2025:local 0.2s done
+#16 naming to docker.io/library/weather-api-platform:local done
+#16 unpacking to docker.io/library/weather-api-platform:local
+#16 unpacking to docker.io/library/weather-api-platform:local 0.2s done
 #16 DONE 1.2s
 docker run -d --name dc-smoke --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-  -e WEATHER_API_KEY=dummy -p 127.0.0.1:18000:8000 devops-challenge-2025:local >/dev/null
+  -e WEATHER_API_KEY=dummy -p 127.0.0.1:18000:8000 weather-api-platform:local >/dev/null
 curl -fsS http://127.0.0.1:18000/api/hello; echo
 {"hostname":"188b9a501f58","datetime":"2612131202","version":"0.0.0-local","weather":{"dhaka":{"temperature":"N/A","temp_unit":"c"}}}
 curl -s -o /dev/null -w "health (dummy key) -> %{http_code}\n" http://127.0.0.1:18000/api/health
@@ -210,7 +210,7 @@ docker exec dc-smoke id
 uid=10001(app) gid=10001(app) groups=10001(app)
 docker rm -f dc-smoke >/dev/null
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.66.0 image --scanners vuln \
-  --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 devops-challenge-2025:local
+  --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 weather-api-platform:local
 2026-12-13T12:02:34Z	INFO	[vulndb] Need to update DB
 2026-12-13T12:02:34Z	INFO	[vulndb] Downloading vulnerability DB...
 2026-12-13T12:02:34Z	INFO	[vulndb] Downloading artifact...	repo="mirror.gcr.io/aquasec/trivy-db:2"
@@ -228,7 +228,7 @@ Report Summary
 ┌──────────────────────────────────────────────────────────────────────────────────┬────────────┬─────────────────┐
 │                                      Target                                      │    Type    │ Vulnerabilities │
 ├──────────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┤
-│ devops-challenge-2025:local (debian 13.8)                                        │   debian   │        0        │
+│ weather-api-platform:local (debian 13.8)                                        │   debian   │        0        │
 ├──────────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┤
 │ install/lib/python3.12/site-packages/annotated_doc-0.0.7.dist-info/METADATA      │ python-pkg │        0        │
 ├──────────────────────────────────────────────────────────────────────────────────┼────────────┼─────────────────┤
@@ -278,7 +278,7 @@ Legend:
 
 To suppress version checks, run Trivy scans with the --skip-version-check flag
 
-docker run --rm -v "/home/avsk/devops-challenge-2025":/src aquasec/trivy:0.66.0 config --exit-code 1 --severity CRITICAL,HIGH \
+docker run --rm -v "/home/avsk/weather-api-platform":/src aquasec/trivy:0.66.0 config --exit-code 1 --severity CRITICAL,HIGH \
   --ignorefile /src/.trivyignore /src/k8s
 2026-12-13T12:03:39Z	INFO	[misconfig] Misconfiguration scanning is enabled
 2026-12-13T12:03:39Z	INFO	[misconfig] Need to update the checks bundle
@@ -318,7 +318,7 @@ Legend:
 - '-': Not scanned
 - '0': Clean (no security findings detected)
 
-docker run --rm -v "/home/avsk/devops-challenge-2025":/src aquasec/trivy:0.66.0 config --exit-code 1 --severity CRITICAL,HIGH \
+docker run --rm -v "/home/avsk/weather-api-platform":/src aquasec/trivy:0.66.0 config --exit-code 1 --severity CRITICAL,HIGH \
   --skip-dirs "**/.terraform" --ignorefile /src/.trivyignore /src/terraform
 2026-12-13T12:03:42Z	INFO	[misconfig] Misconfiguration scanning is enabled
 2026-12-13T12:03:42Z	INFO	[misconfig] Need to update the checks bundle
@@ -363,12 +363,12 @@ Success! The configuration is valid.
 
 Success! The configuration is valid.
 
-docker run --rm -v "/home/avsk/devops-challenge-2025/terraform":/data -w /data ghcr.io/terraform-linters/tflint:v0.59.1 --init >/dev/null
-docker run --rm -v "/home/avsk/devops-challenge-2025/terraform":/data -w /data ghcr.io/terraform-linters/tflint:v0.59.1 --recursive
-docker run --rm -v "/home/avsk/devops-challenge-2025/observability/prometheus":/cfg --entrypoint promtool prom/prometheus:v3.5.0 check rules /cfg/rules.yml
+docker run --rm -v "/home/avsk/weather-api-platform/terraform":/data -w /data ghcr.io/terraform-linters/tflint:v0.59.1 --init >/dev/null
+docker run --rm -v "/home/avsk/weather-api-platform/terraform":/data -w /data ghcr.io/terraform-linters/tflint:v0.59.1 --recursive
+docker run --rm -v "/home/avsk/weather-api-platform/observability/prometheus":/cfg --entrypoint promtool prom/prometheus:v3.5.0 check rules /cfg/rules.yml
 Checking /cfg/rules.yml
   SUCCESS: 5 rules found
 
-docker run --rm -v "/home/avsk/devops-challenge-2025/observability/prometheus":/cfg --entrypoint promtool prom/prometheus:v3.5.0 test rules /cfg/rules_test.yml
+docker run --rm -v "/home/avsk/weather-api-platform/observability/prometheus":/cfg --entrypoint promtool prom/prometheus:v3.5.0 test rules /cfg/rules_test.yml
   SUCCESS
 

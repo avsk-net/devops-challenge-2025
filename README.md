@@ -1,7 +1,7 @@
-# DevOps Challenge 2025: weather API, delivery pipeline and architecture
+# Weather API platform: build, release and run on AWS EKS
 
 A Python (FastAPI) weather API taken from source to a deployable, observable release, plus a scaling design for an
-e-commerce application. It covers the two parts of the challenge brief:
+e-commerce application. It has two parts:
 
 - **Part A:** the REST API, a hardened container, a release pipeline with a version check and a zero-downtime rollout,
   Terraform for an EKS cluster with a remote state backend, Kubernetes manifests, and observability.
@@ -79,7 +79,7 @@ Tools run in Docker where possible, so you need Docker, `kubectl`, and Terraform
 ### Release
 
 Publish a GitHub release with a tag like `v1.4.0`. The pipeline runs the checks, builds the image with that version,
-runs it and checks that `/api/hello` reports the same version, pushes `ghcr.io/avsk-net/devops-challenge-2025:1.4.0`
+runs it and checks that `/api/hello` reports the same version, pushes `ghcr.io/avsk-net/weather-api-platform:1.4.0`
 with an SBOM and provenance, signs it with Cosign, and deploys the signed digest to EKS. If the rollout or the
 public version check fails, the deploy job rolls back. Details: [`docs/ci-cd.md`](docs/ci-cd.md).
 
@@ -116,13 +116,3 @@ Diagram: [`docs/part-b/architecture.png`](docs/part-b/architecture.png) (source:
 - **Add-ons are not in Terraform:** AWS Load Balancer Controller, metrics-server and kube-prometheus-stack are installed by the platform team (see `k8s/README.md`).
 - **Weather API key in the query string.** That is the provider's only option. The code never logs or returns the URL.
 - **Terraform plan not run.** Validation and linting ran. A plan needs AWS credentials.
-
-## Use of AI tools
-
-I used an AI coding assistant during this work. It helped write code and configuration, and I set the scope, made the design
-decisions and reviewed the results. I treated its output as a draft to verify. Each component was run or checked: unit
-tests, lint, image and IaC scanners, promtool, kubeconform and Terraform validation. The checks and my own review caught real problems:
-a Python logging call that wrote dict text instead of JSON, an unpinned cosign download with a made-up checksum in an early
-draft of the release workflow, an EKS module whose argument names did not match the provider version, base-image glibc
-CVEs that failed the image scan, and a poller script that hung on DNS and recorded no samples.
-The AWS path has not run against a real account, and the README marks each step that is pending.

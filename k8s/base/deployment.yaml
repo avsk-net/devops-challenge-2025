@@ -39,7 +39,7 @@ spec:
               app.kubernetes.io/name: weather-api
       containers:
         - name: api
-          image: ghcr.io/avsk-net/devops-challenge-2025:0.0.0  # replaced per release by the overlay
+          image: ghcr.io/avsk-net/weather-api-platform:0.0.0  # replaced per release by the overlay
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

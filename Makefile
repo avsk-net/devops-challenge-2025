@@ -1,5 +1,5 @@
 # Every check runs the same way as in CI (.github/workflows/ci.yml). Tools run in Docker where possible.
-IMAGE      ?= devops-challenge-2025:local
+IMAGE      ?= weather-api-platform:local
 PY         := python:3.12-slim
 TRIVY      := aquasec/trivy:0.66.0
 KUBECONFORM := ghcr.io/yannh/kubeconform:v0.7.0

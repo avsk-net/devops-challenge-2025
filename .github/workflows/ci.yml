@@ -57,12 +57,12 @@ jobs:
         with:
           context: .
           load: true
-          tags: devops-challenge-2025:ci
+          tags: weather-api-platform:ci
           build-args: API_VERSION=0.0.0-ci
       - name: Run and smoke test
         run: |
           docker run -d --name api --read-only --tmpfs /tmp --cap-drop ALL \
-            --security-opt no-new-privileges:true -e WEATHER_API_KEY=dummy -p 127.0.0.1:8000:8000 devops-challenge-2025:ci
+            --security-opt no-new-privileges:true -e WEATHER_API_KEY=dummy -p 127.0.0.1:8000:8000 weather-api-platform:ci
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/api/hello | tee /tmp/hello.json
           grep -q '"version":"0.0.0-ci"' /tmp/hello.json
@@ -70,7 +70,7 @@ jobs:
       - name: Scan image for CRITICAL and HIGH vulnerabilities
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.66.0 image \
-            --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 devops-challenge-2025:ci
+            --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 weather-api-platform:ci
 
   kubernetes:
     name: kubernetes

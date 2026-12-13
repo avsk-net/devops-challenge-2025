@@ -11,9 +11,9 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 # ---- runtime: no compiler, no pip cache, non-root ----
 FROM ${PYTHON_IMAGE} AS runtime
 ARG API_VERSION=dev
-LABEL org.opencontainers.image.title="devops-challenge-2025" \
+LABEL org.opencontainers.image.title="weather-api-platform" \
       org.opencontainers.image.description="Weather REST API (FastAPI)" \
-      org.opencontainers.image.source="https://github.com/avsk-net/devops-challenge-2025" \
+      org.opencontainers.image.source="https://github.com/avsk-net/weather-api-platform" \
       org.opencontainers.image.version="${API_VERSION}"
 
 ENV API_VERSION=${API_VERSION} \
