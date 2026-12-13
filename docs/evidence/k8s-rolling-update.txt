@@ -1,0 +1,8 @@
+Rolling update test (kind dc-rolling, kubectl v1.32.2)
+Date: 2026-12-13T12:11:02Z
+Requests sent during rollout: 63
+Requests answered by version 1.0.0: 38
+Requests answered by version 1.0.1: 25
+Requests that did not return HTTP 200: 0
+
+Non-200 responses (should be none):
