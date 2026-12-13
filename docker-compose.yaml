@@ -1,0 +1,21 @@
+# Local development. Builds the image from the Dockerfile and reads .env.
+services:
+  api:
+    build:
+      context: .
+      args:
+        API_VERSION: ${API_VERSION:-dev}
+    image: devops-challenge-2025:local
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"  # loopback only
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

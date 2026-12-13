@@ -1,0 +1,10 @@
+# Accepted risks. Each one is reviewed when the module or the environment changes.
+
+# AVD-AWS-0040: the EKS API endpoint is public. GitHub-hosted runners have no fixed IP, so a CIDR
+# allow-list cannot work for them. Access still requires IAM (access entries) and TLS. Production
+# should use a private endpoint with a self-hosted runner inside the VPC (see docs/security.md).
+AVD-AWS-0040
+
+# AVD-AWS-0104: worker nodes need unrestricted egress to pull images from GHCR, call the weather API
+# and reach AWS endpoints. Pod-level egress is limited by k8s/base/networkpolicy.yaml.
+AVD-AWS-0104

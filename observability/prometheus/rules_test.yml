@@ -1,0 +1,70 @@
+rule_files:
+  - rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Error rate: 10 errors out of 100 requests is 10%, above the 5% threshold. Fires after 10 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{method="GET", route="/api/hello", status="200"}'
+        values: '0+90x20'
+      - series: 'http_requests_total{method="GET", route="/api/hello", status="500"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: WeatherApiErrorRateHigh
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: WeatherApiErrorRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: page
+            exp_annotations:
+              summary: "More than 5% of requests failed with 5xx for 10 minutes"
+              runbook: "Check the last rollout (kubectl -n weather-api rollout history) and the pod logs."
+
+  # No traffic at all must not divide by zero and must not fire the error alert.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{method="GET", route="/api/hello", status="200"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: WeatherApiErrorRateHigh
+        exp_alerts: []
+
+  # Upstream down for 20 minutes: ticket alert fires after 15 minutes, not before.
+  - interval: 1m
+    input_series:
+      - series: 'weather_upstream_up{instance="pod-a"}'
+        values: '0x25'
+      - series: 'weather_upstream_up{instance="pod-b"}'
+        values: '0x25'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: WeatherUpstreamUnhealthy
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: WeatherUpstreamUnhealthy
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+            exp_annotations:
+              summary: "The weather API (weatherapi.com) has failed the health check for 15 minutes"
+              description: "Responses use temperature N/A. This is not a bug in this service unless the key is wrong or revoked."
+              runbook: "Check the provider status page, then the key in the weather-api-secret Secret."
+
+  # One of three pods is missing from scrapes: not enough to page (needs fewer than 2 up).
+  - interval: 1m
+    input_series:
+      - series: 'up{job="weather-api", instance="a"}'
+        values: '1x20'
+      - series: 'up{job="weather-api", instance="b"}'
+        values: '1x20'
+      - series: 'up{job="weather-api", instance="c"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: WeatherApiReplicasLow
+        exp_alerts: []

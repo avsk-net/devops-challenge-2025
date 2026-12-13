@@ -1,0 +1,14 @@
+# Requires the Prometheus Operator CRDs (kube-prometheus-stack). Not part of the base.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: weather-api
+  namespace: weather-api
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: weather-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s

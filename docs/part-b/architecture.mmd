@@ -1,0 +1,52 @@
+flowchart LR
+  subgraph Users["Global users"]
+    U1["Shoppers (APAC, EU, US)"]
+    U2["Sellers and admins"]
+  end
+
+  subgraph Edge["Edge (global)"]
+    R53["Route 53<br/>latency-based DNS"]
+    CF["CloudFront<br/>cache product reads, static assets"]
+    WAF["AWS WAF + Shield<br/>rate limits, bot rules"]
+  end
+
+  subgraph Region["Primary region (ap-southeast-1), spread over 3 AZs"]
+    ALB["Application Load Balancer"]
+    subgraph EKS["EKS (Karpenter nodes, Graviton and Spot for workers)"]
+      READ["Read API pods<br/>catalog, search, product list"]
+      WRITE["Write API pods<br/>cart, checkout, orders"]
+      WORK["Worker pods<br/>imports, orders, emails, exports"]
+    end
+    REDIS[("ElastiCache Redis<br/>cache, sessions, cart")]
+    DDB[("DynamoDB<br/>catalog, high-volume reads")]
+    AUR[("Aurora PostgreSQL<br/>orders, payments (writer + replicas)")]
+    SQS{{"SQS queues<br/>+ dead-letter queues"}}
+    S3[("S3<br/>media, import files, exports")]
+    OS[("OpenSearch<br/>product search")]
+  end
+
+  subgraph External["External systems"]
+    PF["Product feed / PIM<br/>(partner system of record)"]
+    PAY["Payment provider"]
+  end
+
+  U1 --> R53 --> CF --> WAF --> ALB
+  U2 --> R53
+  ALB -->|"GET"| READ
+  ALB -->|"POST / PUT"| WRITE
+  READ --> REDIS
+  READ --> DDB
+  READ --> OS
+  WRITE --> REDIS
+  WRITE --> AUR
+  WRITE -->|"202 Accepted + job"| SQS
+  SQS --> WORK
+  WORK --> AUR
+  WORK --> DDB
+  WORK --> S3
+  WORK -->|"sync with timeout + circuit breaker"| PAY
+  PF -->|"webhook or scheduled pull"| SQS
+  U2 -->|"presigned upload"| S3
+  S3 -->|"object created event"| SQS
+  WORK -->|"refresh cache"| DDB
+  WORK -->|"index"| OS

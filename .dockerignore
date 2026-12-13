@@ -1,0 +1,12 @@
+.git
+.github
+**/__pycache__
+**/.pytest_cache
+**/.coverage
+.env
+.env.*
+!.env.example
+k8s
+terraform
+observability
+docs

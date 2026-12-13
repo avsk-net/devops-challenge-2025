@@ -1,0 +1,165 @@
+# Checks for every pull request and for every release. Called by release.yml as well,
+# so a release is built only from code that passed the same checks.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    name: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/requirements-dev.txt
+      - run: pip install -r app/requirements-dev.txt
+      - name: Lint
+        working-directory: app
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Test with coverage (fails under 95%)
+        working-directory: app
+        run: pytest --cov=main --cov-report=term-missing --cov-fail-under=95
+
+  docker:
+    name: docker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Lint Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.14.0 < Dockerfile
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: devops-challenge-2025:ci
+          build-args: API_VERSION=0.0.0-ci
+      - name: Run and smoke test
+        run: |
+          docker run -d --name api --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true -e WEATHER_API_KEY=dummy -p 127.0.0.1:8000:8000 devops-challenge-2025:ci
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/api/hello | tee /tmp/hello.json
+          grep -q '"version":"0.0.0-ci"' /tmp/hello.json
+          test "$(docker inspect -f '{{.Config.User}}' api)" = "10001:10001"
+      - name: Scan image for CRITICAL and HIGH vulnerabilities
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.66.0 image \
+            --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 devops-challenge-2025:ci
+
+  kubernetes:
+    name: kubernetes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Render overlay and validate manifests
+        run: |
+          curl -sSLo /tmp/kubectl "https://dl.k8s.io/release/v1.32.2/bin/linux/amd64/kubectl"
+          chmod +x /tmp/kubectl
+          /tmp/kubectl kustomize k8s/overlays/eks > /tmp/rendered.yaml
+          docker run --rm -v /tmp:/w ghcr.io/yannh/kubeconform:v0.7.0 -strict -summary -kubernetes-version 1.32.0 /w/rendered.yaml
+      - name: Scan manifests for misconfigurations
+        run: |
+          docker run --rm -v "$PWD":/src aquasec/trivy:0.66.0 config --exit-code 1 --severity CRITICAL,HIGH \
+            --ignorefile /src/.trivyignore /src/k8s
+
+  terraform:
+    name: terraform
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+          terraform_wrapper: false
+      - name: Format
+        run: terraform fmt -check -recursive terraform
+      - name: Validate every stack
+        run: |
+          for dir in terraform/bootstrap terraform/environments; do
+            (cd "$dir" && terraform init -backend=false -input=false >/dev/null && terraform validate)
+          done
+      - name: Lint with tflint
+        run: |
+          docker run --rm -v "$PWD/terraform":/data -w /data ghcr.io/terraform-linters/tflint:v0.59.1 --init >/dev/null
+          docker run --rm -v "$PWD/terraform":/data -w /data ghcr.io/terraform-linters/tflint:v0.59.1 --recursive
+      - name: Scan Terraform for misconfigurations
+        run: |
+          docker run --rm -v "$PWD":/src aquasec/trivy:0.66.0 config --exit-code 1 --severity CRITICAL,HIGH \
+            --skip-dirs "**/.terraform" --ignorefile /src/.trivyignore /src/terraform
+
+  workflows:
+    name: workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.7 -color
+      - name: shellcheck
+        run: docker run --rm -v "$PWD":/mnt koalaman/shellcheck:v0.10.0 scripts/*.sh
+
+  kind-rolling-update:
+    name: kind-rolling-update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install kind and kubectl
+        run: |
+          curl -sSLo /tmp/kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
+          curl -sSLo /tmp/kubectl "https://dl.k8s.io/release/v1.32.2/bin/linux/amd64/kubectl"
+          sudo install /tmp/kind /usr/local/bin/kind
+          sudo install /tmp/kubectl /usr/local/bin/kubectl
+      - name: Zero-downtime rolling update
+        run: ./scripts/k8s-rolling-update-test.sh
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k8s-rolling-update
+          path: docs/evidence/k8s-rolling-update.txt
+          if-no-files-found: ignore

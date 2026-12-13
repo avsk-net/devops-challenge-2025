@@ -1,0 +1,180 @@
+# Runs when a GitHub release is published. The tag (for example v1.4.0) is the version.
+# 1. The same checks as pull requests.
+# 2. Build the image, run it and check that /api/hello reports the release version.
+# 3. Push to GHCR with the version and the commit SHA as tags, with SBOM and provenance.
+# 4. Sign the image with Cosign (keyless, GitHub OIDC).
+# 5. Deploy by digest to EKS after manual approval (production environment), roll back on failure.
+name: release
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  validate-tag:
+    name: validate-tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Release tag '$TAG' must look like v1.2.3" >&2
+            exit 1
+          fi
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+  build-push:
+    name: build-push
+    needs: [validate-tag, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # Cosign keyless signing
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      VERSION: ${{ needs.validate-tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build for test (single platform, not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: test-image:${{ env.VERSION }}
+          build-args: API_VERSION=${{ env.VERSION }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Check that the release version is what the API reports
+        run: |
+          docker run -d --name rel --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true -e WEATHER_API_KEY=dummy -p 127.0.0.1:8000:8000 "test-image:${VERSION}"
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz >/dev/null 2>&1 && break; sleep 1; done
+          reported=$(curl -fsS http://127.0.0.1:8000/api/hello | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+          echo "release=${VERSION} reported=${reported}"
+          test "$reported" = "$VERSION"
+      - name: Push image with SBOM and provenance
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+          build-args: API_VERSION=${{ env.VERSION }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+      - uses: sigstore/cosign-installer@v3.9.1
+      - name: Sign image by digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      - name: Summary
+        run: |
+          echo "Pushed ${IMAGE}:${VERSION} @ ${{ steps.push.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: deploy-production
+    needs: [validate-tag, build-push]
+    # Runs only when the repository variable AWS_DEPLOY_ENABLED is "true". The production environment
+    # requires a reviewer before any job can use its secrets.
+    if: vars.AWS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      VERSION: ${{ needs.validate-tag.outputs.version }}
+      DIGEST: ${{ needs.build-push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: sigstore/cosign-installer@v3.9.1
+      - name: Verify image signature before deploying
+        run: |
+          cosign verify \
+            --certificate-identity-regexp "^https://github.com/${{ github.repository }}/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${IMAGE}@${DIGEST}" >/dev/null
+      - name: Connect to EKS
+        run: |
+          aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER_NAME }}" --region "${{ vars.AWS_REGION }}"
+      - name: Create API key secret from the environment secret (not stored in git)
+        env:
+          WEATHER_API_KEY: ${{ secrets.WEATHER_API_KEY }}
+        run: |
+          kubectl -n weather-api create secret generic weather-api-secret \
+            --from-literal=WEATHER_API_KEY="$WEATHER_API_KEY" --dry-run=client -o yaml | kubectl apply -f -
+      - name: Apply manifests pinned to the signed digest
+        run: |
+          sed -i "s|    newTag: 0.0.0 # release workflow replaces this line|    digest: ${DIGEST}|" k8s/overlays/eks/kustomization.yaml
+          grep -q "digest: ${DIGEST}" k8s/overlays/eks/kustomization.yaml
+          kubectl apply -k k8s/overlays/eks
+      - name: Wait for the rolling update
+        run: |
+          if ! kubectl -n weather-api rollout status deploy/weather-api --timeout=5m; then
+            kubectl -n weather-api rollout undo deploy/weather-api
+            kubectl -n weather-api rollout status deploy/weather-api --timeout=5m
+            echo "Rolled back to the previous revision" >&2
+            exit 1
+          fi
+      - name: Check the public endpoint reports the release version
+        id: lb
+        run: |
+          host=""
+          for _ in $(seq 1 30); do
+            host=$(kubectl -n weather-api get svc weather-api -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' || true)
+            [ -n "$host" ] && break
+            sleep 10
+          done
+          echo "url=http://${host}" >> "$GITHUB_OUTPUT"
+          ok=0
+          for _ in $(seq 1 30); do
+            reported=$(curl -fsS --max-time 5 "http://${host}/api/hello" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null || true)
+            if [ "$reported" = "$VERSION" ]; then ok=1; break; fi
+            sleep 10
+          done
+          if [ "$ok" != 1 ]; then
+            kubectl -n weather-api rollout undo deploy/weather-api
+            echo "Public endpoint did not report ${VERSION}; rolled back" >&2
+            exit 1
+          fi
+          echo "Public endpoint reports ${VERSION}" >> "$GITHUB_STEP_SUMMARY"

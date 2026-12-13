@@ -1,0 +1,10 @@
+environment                  = "staging"
+vpc_cidr                     = "10.20.0.0/16"
+az_count                     = 2
+single_nat_gateway           = true                # cost saving for non-production
+endpoint_public_access_cidrs = ["203.0.113.10/32"] # replace with the CI runner / office egress range (documentation range shown)
+deploy_role_arn              = "arn:aws:iam::123456789012:role/devops-challenge-2025-github-deploy"
+node_instance_types          = ["t3.medium"]
+node_min_size                = 2
+node_max_size                = 3
+node_desired_size            = 2

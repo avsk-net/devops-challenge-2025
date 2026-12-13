@@ -1,0 +1,8 @@
+# Production overlay used by the release workflow. CI sets newTag to the release version.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/avsk-net/devops-challenge-2025
+    newTag: 0.0.0 # release workflow replaces this line

@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /app
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: terraform
+    directory: /terraform/bootstrap
+    schedule:
+      interval: weekly
+  - package-ecosystem: terraform
+    directory: /terraform/environments
+    schedule:
+      interval: weekly
+  - package-ecosystem: terraform
+    directory: /terraform/modules/network
+    schedule:
+      interval: weekly
+  - package-ecosystem: terraform
+    directory: /terraform/modules/eks
+    schedule:
+      interval: weekly

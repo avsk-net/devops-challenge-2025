@@ -1,0 +1,56 @@
+groups:
+  - name: weather-api-availability
+    rules:
+      - alert: WeatherApiErrorRateHigh
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            /
+          clamp_min(sum(rate(http_requests_total[5m])), 1e-9) > 0.05
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "More than 5% of requests failed with 5xx for 10 minutes"
+          runbook: "Check the last rollout (kubectl -n weather-api rollout history) and the pod logs."
+
+      - alert: WeatherApiLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{route="/api/hello"}[5m]))) > 1
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "p95 latency of /api/hello is above 1 second"
+          runbook: "The weather API is slow or the pods are CPU-throttled. Check the HPA and the upstream status."
+
+      - alert: WeatherApiReplicasLow
+        expr: sum(up{job="weather-api"}) < 2
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Fewer than 2 weather-api pods are being scraped"
+          runbook: "Check the Deployment, the PodDisruptionBudget and recent node events."
+
+  - name: weather-api-upstream
+    rules:
+      - alert: WeatherUpstreamUnhealthy
+        expr: min(weather_upstream_up) == 0
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The weather API (weatherapi.com) has failed the health check for 15 minutes"
+          description: "Responses use temperature N/A. This is not a bug in this service unless the key is wrong or revoked."
+          runbook: "Check the provider status page, then the key in the weather-api-secret Secret."
+
+  - name: weather-api-kubernetes
+    rules:
+      - alert: WeatherApiCrashLooping
+        expr: increase(kube_pod_container_status_restarts_total{namespace="weather-api"}[15m]) > 3
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "A weather-api container restarted more than 3 times in 15 minutes"
+          runbook: "kubectl -n weather-api logs <pod> --previous and kubectl describe pod."
