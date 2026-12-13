@@ -18,6 +18,9 @@ concurrency:
 
 jobs:
   checks:
+    # A caller must grant at least the permissions the called workflow requests.
+    permissions:
+      contents: read
     uses: ./.github/workflows/ci.yml
 
   validate-tag:
