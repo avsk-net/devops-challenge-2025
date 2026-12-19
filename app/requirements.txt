@@ -1,5 +1,5 @@
 # Runtime dependencies, pinned. Update with Dependabot and re-run the PR checks.
 fastapi==0.162.5
-uvicorn==0.54.0
+uvicorn==0.56.0
 httpx==0.29.0
 prometheus-client==0.26.0
